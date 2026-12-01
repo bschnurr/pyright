@@ -1969,6 +1969,41 @@ export function* getClassMemberIterator(
     return undefined;
 }
 
+// Create this callback outside the evaluator activation so it captures only the class.
+export function createInheritedSlotsNamesDeferred(classType: ClassType): () => void {
+    return () => {
+        delete classType.shared.calculateInheritedSlotsNamesDeferred;
+
+        if (classType.shared.localSlotsNames) {
+            let isLimitedToSlots = true;
+            const extendedSlotsNames = Array.from(classType.shared.localSlotsNames);
+
+            classType.shared.baseClasses.forEach((baseClass) => {
+                if (isInstantiableClass(baseClass)) {
+                    if (
+                        !ClassType.isBuiltIn(baseClass, 'object') &&
+                        !ClassType.isBuiltIn(baseClass, 'type') &&
+                        !ClassType.isBuiltIn(baseClass, 'Generic')
+                    ) {
+                        const inheritedSlotsNames = ClassType.getInheritedSlotsNames(baseClass);
+                        if (inheritedSlotsNames) {
+                            appendArray(extendedSlotsNames, inheritedSlotsNames);
+                        } else {
+                            isLimitedToSlots = false;
+                        }
+                    }
+                } else {
+                    isLimitedToSlots = false;
+                }
+            });
+
+            if (isLimitedToSlots) {
+                classType.shared.inheritedSlotsNamesCached = extendedSlotsNames;
+            }
+        }
+    };
+}
+
 // Checks for whether the member is effectively read only because it
 // belongs to a frozen dataclass or a named tuple.
 export function isMemberReadOnly(classType: ClassType, name: string): boolean {

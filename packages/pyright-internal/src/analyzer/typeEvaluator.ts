@@ -318,6 +318,7 @@ import {
     convertToInstance,
     convertToInstantiable,
     convertTypeToParamSpecValue,
+    createInheritedSlotsNamesDeferred,
     derivesFromAnyOrUnknown,
     derivesFromClassRecursive,
     derivesFromStdlibClass,
@@ -19481,37 +19482,7 @@ export function createTypeEvaluator(
 
             // Build a complete list of all slots names defined by the class hierarchy.
             // This needs to be done after dataclass processing.
-            classType.shared.calculateInheritedSlotsNamesDeferred = () => {
-                delete classType.shared.calculateInheritedSlotsNamesDeferred;
-
-                if (classType.shared.localSlotsNames) {
-                    let isLimitedToSlots = true;
-                    const extendedSlotsNames = Array.from(classType.shared.localSlotsNames);
-
-                    classType.shared.baseClasses.forEach((baseClass) => {
-                        if (isInstantiableClass(baseClass)) {
-                            if (
-                                !ClassType.isBuiltIn(baseClass, 'object') &&
-                                !ClassType.isBuiltIn(baseClass, 'type') &&
-                                !ClassType.isBuiltIn(baseClass, 'Generic')
-                            ) {
-                                const inheritedSlotsNames = ClassType.getInheritedSlotsNames(baseClass);
-                                if (inheritedSlotsNames) {
-                                    appendArray(extendedSlotsNames, inheritedSlotsNames);
-                                } else {
-                                    isLimitedToSlots = false;
-                                }
-                            }
-                        } else {
-                            isLimitedToSlots = false;
-                        }
-                    });
-
-                    if (isLimitedToSlots) {
-                        classType.shared.inheritedSlotsNamesCached = extendedSlotsNames;
-                    }
-                }
-            };
+            classType.shared.calculateInheritedSlotsNamesDeferred = createInheritedSlotsNamesDeferred(classType);
 
             // If Any is defined using a class statement, treat it as a special form.
             if (node.d.name.d.value === 'Any' && fileInfo.isTypingStubFile) {
