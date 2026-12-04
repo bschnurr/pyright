@@ -5,6 +5,14 @@
         "workspace": "Workspace"
     },
     "CodeAction": {
+        "addDefineConstant": {
+            "message": "Assume \"{name}\" is {value} (add to \"defineConstant\" in {configFile})",
+            "comment": "{Locked='defineConstant','True','False'}"
+        },
+        "addDefineConstantWithHint": {
+            "message": "Assume \"{name}\" is {value} (matches installed \"{package}\" {version}; add to \"defineConstant\" in {configFile})",
+            "comment": "{Locked='defineConstant','True','False'}"
+        },
         "createTypeStub": {
             "message": "Create Type Stub",
             "comment": "{Locked='Stub'}"
@@ -279,6 +287,14 @@
         "declaredReturnTypeUnknown": "Declared return type is unknown",
         "defaultValueContainsCall": "Function calls and mutable objects not allowed within parameter default value expression",
         "defaultValueNotAllowed": "Parameter with \"*\" or \"**\" cannot have default value",
+        "defineConstantGuard": {
+            "message": "\"{name}\" cannot be resolved statically; add it to \"defineConstant\" to assume True or False",
+            "comment": "{Locked='defineConstant','True','False'}"
+        },
+        "defineConstantGuardWithHint": {
+            "message": "\"{name}\" cannot be resolved statically (installed \"{package}\" {version} evaluates it to {value}); add it to \"defineConstant\" to type-check only the active branch",
+            "comment": "{Locked='defineConstant','True','False'}"
+        },
         "delTargetExpr": "Expression cannot be deleted",
         "deprecatedClass": "The class \"{name}\" is deprecated",
         "deprecatedConstructor": "The constructor for class \"{name}\" is deprecated",

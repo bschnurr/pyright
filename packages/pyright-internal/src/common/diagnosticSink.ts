@@ -51,6 +51,10 @@ export class DiagnosticSink {
         this._diagnosticMap = new Map<string, Diagnostic>();
     }
 
+    getDiagnostics(): readonly Diagnostic[] {
+        return this._diagnosticList;
+    }
+
     fetchAndClear() {
         const prevDiagnostics = this._diagnosticList;
         this._diagnosticList = [];

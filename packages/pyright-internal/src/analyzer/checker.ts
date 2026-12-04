@@ -16,8 +16,9 @@ import { Commands } from '../commands/commands';
 import { appendArray } from '../common/collectionUtils';
 import { DiagnosticLevel } from '../common/configOptions';
 import { assert, assertNever } from '../common/debug';
-import { Diagnostic, DiagnosticAddendum } from '../common/diagnostic';
+import { Diagnostic, DiagnosticAddendum, DiagnosticCategory } from '../common/diagnostic';
 import { DiagnosticRule } from '../common/diagnosticRules';
+import { convertPositionToOffset } from '../common/positionUtils';
 import { PythonVersion, pythonVersion3_12, pythonVersion3_5, pythonVersion3_6 } from '../common/pythonVersion';
 import { TextRange } from '../common/textRange';
 import { Uri } from '../common/uri/uri';
@@ -104,6 +105,8 @@ import { ImportResolver, createImportedModuleDescriptor } from './importResolver
 import { ImportResult, ImportType } from './importResult';
 import { getRelativeModuleName, getTopLevelImports } from './importStatementUtils';
 import { getParamListDetails } from './parameterUtils';
+import { DefineConstantGuard, getEnclosingDefineConstantGuards } from './defineConstantGuard';
+import { createPackageVersionLookup } from './packageVersion';
 import * as ParseTreeUtils from './parseTreeUtils';
 import { ParseTreeWalker } from './parseTreeWalker';
 import { validateClassPattern } from './patternMatching';
@@ -291,6 +294,8 @@ export class Checker extends ParseTreeWalker {
         this._reportUnusedMultipartImports();
 
         this._reportDuplicateImports();
+
+        this._reportUnresolvedDefineConstantGuards();
     }
 
     override walk(node: ParseNode) {
@@ -7986,6 +7991,72 @@ export class Checker extends ParseTreeWalker {
 
             appendArray(exceptionTypesSoFar, typesOfThisExcept);
         });
+    }
+
+    private _reportUnresolvedDefineConstantGuards() {
+        const diagnostics = this._fileInfo.diagnosticSink.getDiagnostics();
+        if (
+            !diagnostics.some(
+                (diag) => diag.category === DiagnosticCategory.Error || diag.category === DiagnosticCategory.Warning
+            )
+        ) {
+            return;
+        }
+
+        const packageVersionLookup = createPackageVersionLookup(this._importResolver.fileSystem);
+        const guards = new Map<number, DefineConstantGuard>();
+
+        for (const diag of diagnostics) {
+            if (diag.category !== DiagnosticCategory.Error && diag.category !== DiagnosticCategory.Warning) {
+                continue;
+            }
+
+            const offset = convertPositionToOffset(diag.range.start, this._fileInfo.lines);
+            if (offset === undefined) {
+                continue;
+            }
+
+            const node = ParseTreeUtils.findNodeByOffset(this._moduleNode, offset);
+            if (!node) {
+                continue;
+            }
+
+            const enclosingGuards = getEnclosingDefineConstantGuards(
+                this._evaluator,
+                this._fileInfo.definedConstants,
+                node,
+                this._importResolver.fileSystem,
+                /* includeTestExpr */ false,
+                packageVersionLookup
+            );
+
+            for (const guard of enclosingGuards) {
+                if (!guards.has(guard.testExpr.id)) {
+                    guards.set(guard.testExpr.id, guard);
+                }
+            }
+        }
+
+        for (const guard of guards.values()) {
+            if (guard.hint) {
+                this._evaluator.addInformation(
+                    LocMessage.defineConstantGuardWithHint().format({
+                        name: guard.name,
+                        package: guard.hint.packageName,
+                        version: guard.hint.packageVersion,
+                        value: guard.hint.value ? 'True' : 'False',
+                    }),
+                    guard.testExpr
+                );
+            } else {
+                this._evaluator.addInformation(
+                    LocMessage.defineConstantGuard().format({
+                        name: guard.name,
+                    }),
+                    guard.testExpr
+                );
+            }
+        }
     }
 
     private _reportDuplicateImports() {

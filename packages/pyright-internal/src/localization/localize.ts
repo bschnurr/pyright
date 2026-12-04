@@ -407,6 +407,12 @@ export namespace Localizer {
         export const declaredReturnTypeUnknown = () => getRawString('Diagnostic.declaredReturnTypeUnknown');
         export const defaultValueContainsCall = () => getRawString('Diagnostic.defaultValueContainsCall');
         export const defaultValueNotAllowed = () => getRawString('Diagnostic.defaultValueNotAllowed');
+        export const defineConstantGuard = () =>
+            new ParameterizedString<{ name: string }>(getRawString('Diagnostic.defineConstantGuard'));
+        export const defineConstantGuardWithHint = () =>
+            new ParameterizedString<{ name: string; package: string; version: string; value: string }>(
+                getRawString('Diagnostic.defineConstantGuardWithHint')
+            );
         export const deprecatedClass = () =>
             new ParameterizedString<{ name: string }>(getRawString('Diagnostic.deprecatedClass'));
         export const deprecatedConstructor = () =>
@@ -1675,6 +1681,18 @@ export namespace Localizer {
     }
 
     export namespace CodeAction {
+        export const addDefineConstant = () =>
+            new ParameterizedString<{ name: string; value: string; configFile: string }>(
+                getRawString('CodeAction.addDefineConstant')
+            );
+        export const addDefineConstantWithHint = () =>
+            new ParameterizedString<{
+                name: string;
+                value: string;
+                package: string;
+                version: string;
+                configFile: string;
+            }>(getRawString('CodeAction.addDefineConstantWithHint'));
         export const createTypeStub = () => getRawString('CodeAction.createTypeStub');
         export const createTypeStubFor = () =>
             new ParameterizedString<{ moduleName: string }>(getRawString('CodeAction.createTypeStubFor'));
