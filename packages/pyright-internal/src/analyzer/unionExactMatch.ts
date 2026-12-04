@@ -17,9 +17,7 @@ export interface ExactUnionMatchResult {
 // Do not encode nested arguments: recursive equality can approximate them.
 function coarseKey(type: Type, recursionCount: number): string {
     const prefix = type.category + '/' + (type.flags & TypeFlags.TypeCompatibilityMask);
-    return recursionCount <= maxTypeRecursionCount && isClass(type)
-        ? prefix + '/' + type.shared.fullName
-        : prefix;
+    return recursionCount <= maxTypeRecursionCount && isClass(type) ? prefix + '/' + type.shared.fullName : prefix;
 }
 
 // Consume the first matching source occurrence for each eligible destination.

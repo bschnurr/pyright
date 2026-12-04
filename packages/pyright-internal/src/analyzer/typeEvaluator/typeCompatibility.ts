@@ -612,7 +612,7 @@ export function createTypeCompatibility(context: Context) {
                         const srcTypeIndex = remainingSrcSubtypes.findIndex((srcSubtype) =>
                             isTypeSame(srcSubtype, destSubtype, {}, recursionCount)
                         );
-    
+
                         if (srcTypeIndex >= 0) {
                             remainingSrcSubtypes.splice(srcTypeIndex, 1);
                             matchedSomeSubtypes = true;
