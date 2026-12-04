@@ -1,3 +1,5 @@
+# pyright: reportMissingModuleSource=false
+
 from typing import Union
 from typing_extensions import assert_type
 
