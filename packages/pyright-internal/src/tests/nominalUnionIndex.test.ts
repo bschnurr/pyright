@@ -8,6 +8,7 @@ import assert from 'assert';
 
 import { ClassType, ClassTypeFlags, combineTypes, isTypeSame, isUnion, Type, withNominalUnionIndex } from '../analyzer/types';
 import { Uri } from '../common/uri/uri';
+import * as TestUtils from './testUtils';
 
 function nominal(name: string, id: number, flags = ClassTypeFlags.None) {
     return ClassType.cloneAsInstance(
@@ -51,4 +52,21 @@ test('NominalUnionIndexNestedScopesAndException', () => {
         throw new Error('intentional');
     }));
     compare(classes);
+});
+
+test('NominalUnionIndexNativeDiagnosticParity', () => {
+    const analyze = () => TestUtils.typeAnalyzeSampleFiles(['nominalUnionIndex1.py']);
+    const baseline = analyze();
+    const candidate = withNominalUnionIndex(analyze);
+    TestUtils.validateResults(baseline, 1);
+    TestUtils.validateResults(candidate, 1);
+
+    const diagnostics = (files: TestUtils.FileAnalysisResult[]) =>
+        files.map((file) =>
+            [file.errors, file.warnings, file.infos, file.unusedCodes, file.unreachableCodes, file.deprecateds].map(
+                (items) => items.map((diag) => diag.toJsonObj())
+            )
+        );
+
+    assert.deepStrictEqual(diagnostics(candidate), diagnostics(baseline));
 });
