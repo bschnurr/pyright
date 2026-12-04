@@ -16,6 +16,7 @@ import { Range } from '../common/textRange';
 import { Uri } from '../common/uri/uri';
 import { Localizer } from '../localization/localize';
 import { Workspace } from '../workspaceFactory';
+import { getDefineConstantCodeActions } from './defineConstantCodeAction';
 
 export class CodeActionProvider {
     static mightSupport(kinds: CodeActionKind[] | undefined): boolean {
@@ -71,6 +72,12 @@ export class CodeActionProvider {
                 codeActions.push(createTypeStubAction);
             }
         }
+
+        const defineConstantActions = await workspace.service.run(
+            (program) => getDefineConstantCodeActions(program, fileUri, diags, token),
+            token
+        );
+        codeActions.push(...defineConstantActions);
 
         return codeActions;
     }
