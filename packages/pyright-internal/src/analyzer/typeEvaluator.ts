@@ -461,6 +461,50 @@ const maxEffectiveTypeEvaluationAttempts = 16;
 // when resolving an overload.
 const maxTotalOverloadArgTypeExpansionCount = 256;
 
+export interface OverloadExpansionCensus {
+    calls: number;
+    shapeCandidates: number;
+    validationPasses: number;
+    combinationsOffered: number;
+    combinationsVisited: number;
+    speculativeValidations: number;
+    failedValidations: number;
+    incompleteValidations: number;
+    expandedValidations: number;
+    finalValidations: number;
+    expansionAttempts: number;
+    expansionLimitHits: number;
+    maxCombinations: number;
+}
+
+let overloadExpansionCensus: OverloadExpansionCensus | undefined;
+
+// Synchronous opt-in probe; does not change candidate ordering or evaluator decisions.
+export function withOverloadExpansionCensus<T>(callback: () => T): { result: T; census: OverloadExpansionCensus } {
+    const previous = overloadExpansionCensus;
+    const census: OverloadExpansionCensus = {
+        calls: 0,
+        shapeCandidates: 0,
+        validationPasses: 0,
+        combinationsOffered: 0,
+        combinationsVisited: 0,
+        speculativeValidations: 0,
+        failedValidations: 0,
+        incompleteValidations: 0,
+        expandedValidations: 0,
+        finalValidations: 0,
+        expansionAttempts: 0,
+        expansionLimitHits: 0,
+        maxCombinations: 0,
+    };
+    overloadExpansionCensus = census;
+    try {
+        return { result: callback(), census };
+    } finally {
+        overloadExpansionCensus = previous;
+    }
+}
+
 // Maximum size of an enum that will be expanded during overload
 // argument type expansion.
 const maxSingleOverloadArgTypeExpansionCount = 64;
@@ -7042,7 +7086,17 @@ export function createTypeEvaluator(
         let isDefinitiveMatchFound = false;
         const speculativeNode = getSpeculativeNodeForCall(errorNode);
 
+        const census = overloadExpansionCensus;
+        if (census) {
+            census.validationPasses++;
+            census.combinationsOffered += expandedArgTypes.length;
+            census.maxCombinations = Math.max(census.maxCombinations, expandedArgTypes.length);
+        }
+
         for (let expandedTypesIndex = 0; expandedTypesIndex < expandedArgTypes.length; expandedTypesIndex++) {
+            if (census) {
+                census.combinationsVisited++;
+            }
             let matchedOverload: FunctionType | undefined;
             const argTypeOverride = expandedArgTypes[expandedTypesIndex];
             const hasArgTypeOverride = argTypeOverride.some((a) => a !== undefined);
@@ -7066,6 +7120,13 @@ export function createTypeEvaluator(
                     });
                 }
 
+                if (census) {
+                    census.speculativeValidations++;
+                    if (hasArgTypeOverride) {
+                        census.expandedValidations++;
+                    }
+                }
+
                 // Clone the constraints so we don't modify the original.
                 const effectiveConstraints = constraints?.clone() ?? new ConstraintTracker();
 
@@ -7081,6 +7142,14 @@ export function createTypeEvaluator(
                     );
                 });
 
+                if (census) {
+                    if (callResult.argumentErrors || !callResult.returnType) {
+                        census.failedValidations++;
+                    }
+                    if (callResult.isTypeIncomplete) {
+                        census.incompleteValidations++;
+                    }
+                }
                 if (callResult.isTypeIncomplete) {
                     isTypeIncomplete = true;
                 }
@@ -7253,6 +7322,9 @@ export function createTypeEvaluator(
             expandedArgTypes.length > 1
                 ? matchedOverloads[0].constraints
                 : constraints ?? matchedOverloads[0].constraints;
+        if (census) {
+            census.finalValidations++;
+        }
         const finalCallResult = validateArgTypesWithContext(
             errorNode,
             matchedOverloads[0].matchResults,
@@ -7595,6 +7667,12 @@ export function createTypeEvaluator(
             });
         });
 
+        const census = overloadExpansionCensus;
+        if (census) {
+            census.calls++;
+            census.shapeCandidates += filteredMatchResults.length;
+        }
+
         // If there are no possible arg/param matches among the overloads,
         // emit an error that includes the argument types.
         if (filteredMatchResults.length === 0) {
@@ -7730,7 +7808,13 @@ export function createTypeEvaluator(
                 });
             }
 
+            if (census) {
+                census.expansionAttempts++;
+            }
             expandedArgTypes = expressionEvaluation.expandArgTypes(contextFreeArgTypes!, expandedArgTypes);
+            if (census && expandedArgTypes && expandedArgTypes.length > maxTotalOverloadArgTypeExpansionCount) {
+                census.expansionLimitHits++;
+            }
 
             // Check for combinatoric explosion and break out of loop.
             if (!expandedArgTypes || expandedArgTypes.length > maxTotalOverloadArgTypeExpansionCount) {
