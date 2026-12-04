@@ -19,14 +19,9 @@ test('ProtocolWorklistCensusPreservesDiagnostics', () => {
 
     const diagnostics = (files: TestUtils.FileAnalysisResult[]) =>
         files.map((file) =>
-            [
-                file.errors,
-                file.warnings,
-                file.infos,
-                file.unusedCodes,
-                file.unreachableCodes,
-                file.deprecateds,
-            ].map((items) => items.map((diag) => diag.toJsonObj()))
+            [file.errors, file.warnings, file.infos, file.unusedCodes, file.unreachableCodes, file.deprecateds].map(
+                (items) => items.map((diag) => diag.toJsonObj())
+            )
         );
 
     assert.deepStrictEqual(diagnostics(result), diagnostics(baseline));

@@ -19,8 +19,7 @@ function exhaustiveOracle(graph: readonly ProtocolObligation[]): boolean[] {
     for (let mask = 0; mask < 2 ** graph.length; mask++) {
         const values = graph.map((_, i) => !!(mask & (1 << i)));
         const fixed = graph.every((node, i) => {
-            const value =
-                node.op === 'and' ? node.deps.every((d) => values[d]) : node.deps.some((d) => values[d]);
+            const value = node.op === 'and' ? node.deps.every((d) => values[d]) : node.deps.some((d) => values[d]);
             return value === values[i];
         });
         if (fixed) {
@@ -37,11 +36,23 @@ test('ProtocolWorklistEmptyGraph', () => {
 });
 
 test('ProtocolWorklistConstants', () => {
-    assert.deepStrictEqual(solve([{ op: 'and', deps: [] }, { op: 'or', deps: [] }]), [true, false]);
+    assert.deepStrictEqual(
+        solve([
+            { op: 'and', deps: [] },
+            { op: 'or', deps: [] },
+        ]),
+        [true, false]
+    );
 });
 
 test('ProtocolWorklistValidCycle', () => {
-    assert.deepStrictEqual(solve([{ op: 'and', deps: [1] }, { op: 'and', deps: [0] }]), [true, true]);
+    assert.deepStrictEqual(
+        solve([
+            { op: 'and', deps: [1] },
+            { op: 'and', deps: [0] },
+        ]),
+        [true, true]
+    );
 });
 
 test('ProtocolWorklistFailurePropagatesThroughCycle', () => {
