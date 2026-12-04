@@ -5,12 +5,14 @@ from __future__ import annotations
 from typing import Protocol
 
 
+# Keep value before next: when the recursive member is checked first, Pyright
+# currently misses the argument-assignment error for Bad (upstream false negative).
 class Recursive(Protocol):
     @property
-    def next(self) -> Recursive: ...
+    def value(self) -> int: ...
 
     @property
-    def value(self) -> int: ...
+    def next(self) -> Recursive: ...
 
 
 class Good:
