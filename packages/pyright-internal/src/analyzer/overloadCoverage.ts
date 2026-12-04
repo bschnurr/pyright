@@ -13,6 +13,10 @@ export interface OverloadCoverageResult {
     readonly states: number;
 }
 
+// BigInt literals require ES2020; Jest transpiles to ES2019.
+const bigZero = BigInt(0);
+const bigOne = BigInt(1);
+
 interface StateResult {
     complete: boolean;
     winners: Set<number>;
@@ -38,10 +42,10 @@ export function solveOverloadCoverage(
         return undefined;
     }
 
-    const bits = rows.map((_, i) => 1n << BigInt(i));
+    const bits = rows.map((_, i) => bigOne << BigInt(i));
     const masks = Array.from({ length: width }, (_, arg) => {
-        let zero = 0n;
-        let one = 0n;
+        let zero = bigZero;
+        let one = bigZero;
         rows.forEach((row, i) => {
             if (row[arg] & 1) {
                 zero |= bits[i];
@@ -52,8 +56,8 @@ export function solveOverloadCoverage(
         });
         return [zero, one];
     });
-    const suffixUniversal = Array<bigint>(width + 1).fill(0n);
-    const all = (1n << BigInt(rows.length)) - 1n;
+    const suffixUniversal = Array<bigint>(width + 1).fill(bigZero);
+    const all = (bigOne << BigInt(rows.length)) - bigOne;
     suffixUniversal[width] = all;
     for (let arg = width - 1; arg >= 0; arg--) {
         suffixUniversal[arg] = suffixUniversal[arg + 1] & masks[arg][0] & masks[arg][1];
@@ -73,11 +77,11 @@ export function solveOverloadCoverage(
         }
         states++;
         let result: StateResult;
-        if (candidates === 0n) {
+        if (candidates === bigZero) {
             result = { complete: false, winners: new Set() };
         } else {
             const first = candidates & -candidates;
-            if ((suffixUniversal[arg] & first) !== 0n) {
+            if ((suffixUniversal[arg] & first) !== bigZero) {
                 result = { complete: true, winners: new Set([bitToIndex.get(first)!]) };
             } else {
                 const left = visit(arg + 1, candidates & masks[arg][0]);
