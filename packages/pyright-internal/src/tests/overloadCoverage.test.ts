@@ -22,7 +22,10 @@ function compare(rows: number[][], width: number) {
     const result = solveOverloadCoverage(rows, width, 16384);
     assert(result);
     assert.strictEqual(result.complete, complete);
-    assert.deepStrictEqual(result.winners, [...winners].sort((a, b) => a - b));
+    assert.deepStrictEqual(
+        result.winners,
+        [...winners].sort((a, b) => a - b)
+    );
 }
 
 test('OverloadCoverageExhaustiveSmallTables', () => {
@@ -53,7 +56,14 @@ test('OverloadCoverageRandomTables', () => {
 
 test('OverloadCoverageIrrelevantPrefixAndPriority', () => {
     const prefix = Array<number>(19).fill(3);
-    const result = solveOverloadCoverage([[...prefix, 1], [...prefix, 2], [...prefix, 3]], 20);
+    const result = solveOverloadCoverage(
+        [
+            [...prefix, 1],
+            [...prefix, 2],
+            [...prefix, 3],
+        ],
+        20
+    );
     assert(result);
     assert(result.complete);
     assert.deepStrictEqual(result.winners, [0, 1]);
