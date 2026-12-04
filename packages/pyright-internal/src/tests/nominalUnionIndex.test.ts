@@ -6,7 +6,15 @@
 
 import assert from 'assert';
 
-import { ClassType, ClassTypeFlags, combineTypes, isTypeSame, isUnion, Type, withNominalUnionIndex } from '../analyzer/types';
+import {
+    ClassType,
+    ClassTypeFlags,
+    combineTypes,
+    isTypeSame,
+    isUnion,
+    Type,
+    withNominalUnionIndex,
+} from '../analyzer/types';
 import { Uri } from '../common/uri/uri';
 import * as TestUtils from './testUtils';
 
@@ -47,10 +55,12 @@ test('NominalUnionIndexCapAndFallback', () => {
 
 test('NominalUnionIndexNestedScopesAndException', () => {
     const classes = Array.from({ length: 128 }, (_, i) => nominal('C' + i, i));
-    assert.throws(() => withNominalUnionIndex(() => {
-        withNominalUnionIndex(() => compare(classes));
-        throw new Error('intentional');
-    }));
+    assert.throws(() =>
+        withNominalUnionIndex(() => {
+            withNominalUnionIndex(() => compare(classes));
+            throw new Error('intentional');
+        })
+    );
     compare(classes);
 });
 
