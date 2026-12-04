@@ -6,9 +6,11 @@
 
 import assert from 'assert';
 
+import { withExactUnionIndex } from '../analyzer/typeEvaluator/typeCompatibility';
 import { ClassType, ClassTypeFlags, maxTypeRecursionCount, Type } from '../analyzer/types';
 import { matchExactUnionSubtypes } from '../analyzer/unionExactMatch';
 import { Uri } from '../common/uri/uri';
+import * as TestUtils from './testUtils';
 
 function nominal(name: string, id: number) {
     return ClassType.cloneAsInstance(
@@ -61,4 +63,21 @@ test('UnionExactMatchCheapAndEmptyInputs', () => {
     compare([a, b], []);
     compare([a, b, a], [a, a, b]);
     compare(Array.from({ length: 128 }, () => a), Array.from({ length: 128 }, () => a));
+});
+
+test('UnionExactMatchNativeDiagnosticParity', () => {
+    const analyze = () => TestUtils.typeAnalyzeSampleFiles(['unionExactMatch1.py']);
+    const baseline = analyze();
+    const candidate = withExactUnionIndex(analyze);
+    TestUtils.validateResults(baseline, 1);
+    TestUtils.validateResults(candidate, 1);
+
+    const diagnostics = (files: TestUtils.FileAnalysisResult[]) =>
+        files.map((file) =>
+            [file.errors, file.warnings, file.infos, file.unusedCodes, file.unreachableCodes, file.deprecateds].map(
+                (items) => items.map((diag) => diag.toJsonObj())
+            )
+        );
+
+    assert.deepStrictEqual(diagnostics(candidate), diagnostics(baseline));
 });
