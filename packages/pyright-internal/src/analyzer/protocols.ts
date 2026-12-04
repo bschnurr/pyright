@@ -97,6 +97,91 @@ interface ProtocolCompatibilityCheckState {
 
 const protocolAssignmentStack: ProtocolAssignmentStackEntry[] = [];
 
+export interface ProtocolWorklistCensus {
+    calls: number;
+    recursiveAssumptionHits: number;
+    positiveCacheReturns: number;
+    negativeCacheReturns: number;
+    negativeCacheRechecks: number;
+    bodyChecks: number;
+    repeatedBodyIdentityPairs: number;
+    bodyChecksWithConstraints: number;
+    bodyChecksWithDiagnostics: number;
+    maxPendingDepth: number;
+}
+
+interface ProtocolWorklistCensusSession {
+    readonly counts: ProtocolWorklistCensus;
+    readonly seen: WeakMap<TypeEvaluator, WeakMap<ClassType, WeakMap<ClassType, Set<AssignTypeFlags>>>>;
+}
+
+let protocolWorklistCensus: ProtocolWorklistCensusSession | undefined;
+
+// Opt-in synchronous research probe. Identity matches count opportunities only;
+// they do not establish equivalent constraints, recursion state or evaluator state.
+export function withProtocolWorklistCensus<T>(callback: () => T): { result: T; census: ProtocolWorklistCensus } {
+    const previous = protocolWorklistCensus;
+    const counts: ProtocolWorklistCensus = {
+        calls: 0,
+        recursiveAssumptionHits: 0,
+        positiveCacheReturns: 0,
+        negativeCacheReturns: 0,
+        negativeCacheRechecks: 0,
+        bodyChecks: 0,
+        repeatedBodyIdentityPairs: 0,
+        bodyChecksWithConstraints: 0,
+        bodyChecksWithDiagnostics: 0,
+        maxPendingDepth: 0,
+    };
+    protocolWorklistCensus = { counts, seen: new WeakMap() };
+    try {
+        return { result: callback(), census: counts };
+    } finally {
+        protocolWorklistCensus = previous;
+    }
+}
+
+function recordProtocolBodyCheck(
+    session: ProtocolWorklistCensusSession,
+    evaluator: TypeEvaluator,
+    destType: ClassType,
+    srcType: ClassType,
+    flags: AssignTypeFlags,
+    constraints: ConstraintTracker | undefined,
+    diag: DiagnosticAddendum | undefined
+) {
+    const counts = session.counts;
+    counts.bodyChecks++;
+    counts.maxPendingDepth = Math.max(counts.maxPendingDepth, protocolAssignmentStack.length + 1);
+    if (constraints) {
+        counts.bodyChecksWithConstraints++;
+    }
+    if (diag) {
+        counts.bodyChecksWithDiagnostics++;
+    }
+
+    let destinations = session.seen.get(evaluator);
+    if (!destinations) {
+        destinations = new WeakMap();
+        session.seen.set(evaluator, destinations);
+    }
+    let sources = destinations.get(destType);
+    if (!sources) {
+        sources = new WeakMap();
+        destinations.set(destType, sources);
+    }
+    let seenFlags = sources.get(srcType);
+    if (!seenFlags) {
+        seenFlags = new Set();
+        sources.set(srcType, seenFlags);
+    }
+    if (seenFlags.has(flags)) {
+        counts.repeatedBodyIdentityPairs++;
+    } else {
+        seenFlags.add(flags);
+    }
+}
+
 // Maximum number of different types that are cached with a protocol.
 const maxProtocolCompatibilityCacheEntries = 64;
 
@@ -119,6 +204,11 @@ export function assignClassToProtocol(
         srcType = evaluator.stripLiteralValue(srcType) as ClassType;
     }
 
+    const census = protocolWorklistCensus;
+    if (census) {
+        census.counts.calls++;
+    }
+
     const enforceInvariance = (flags & AssignTypeFlags.Invariant) !== 0;
 
     // Use a stack of pending protocol class evaluations to detect recursion.
@@ -128,6 +218,9 @@ export function assignClassToProtocol(
             return isTypeSame(entry.srcType, srcType) && isTypeSame(entry.destType, destType);
         })
     ) {
+        if (census) {
+            census.counts.recursiveAssumptionHits++;
+        }
         return !enforceInvariance;
     }
 
@@ -136,6 +229,9 @@ export function assignClassToProtocol(
 
     if (compat !== undefined) {
         if (compat.isCompatible) {
+            if (census) {
+                census.counts.positiveCacheReturns++;
+            }
             if (compat.postConstraints) {
                 constraints?.copyFromClone(compat.postConstraints);
             }
@@ -147,10 +243,19 @@ export function assignClassToProtocol(
         // depth of diagnostic information that will be displayed, we can
         // return false immediately.
         if (!diag || diag.getNestLevel() > defaultMaxDiagnosticDepth) {
+            if (census) {
+                census.counts.negativeCacheReturns++;
+            }
             return false;
+        }
+        if (census) {
+            census.counts.negativeCacheRechecks++;
         }
     }
 
+    if (census) {
+        recordProtocolBodyCheck(census, evaluator, destType, srcType, flags, constraints, diag);
+    }
     protocolAssignmentStack.push({ srcType, destType });
     let isCompatible = true;
     const clonedConstraints = constraints?.clone();
