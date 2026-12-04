@@ -95,7 +95,9 @@ export interface IsInstanceClassTypeInfo {
     negativeClassTypes: (ClassType | TypeVarType | FunctionType)[];
 }
 
-export type TypeNarrowingCallback = (type: Type) => TypeNarrowingResult | undefined;
+export type TypeNarrowingCallback = ((type: Type) => TypeNarrowingResult | undefined) & {
+    nominalInstanceClass?: ClassType;
+};
 
 export function applyTypeNarrowingCallback(
     callback: TypeNarrowingCallback,
@@ -578,12 +580,13 @@ export function getTypeNarrowingCallback(
         );
         if (isInstanceInfo) {
             if (isInstanceInfo.kind === 'narrow') {
-                return (type: Type) => {
+                const classTypes = isInstanceInfo.classTypeList!;
+                const callback: TypeNarrowingCallback = (type) => {
                     return {
                         type: narrowTypeForInstanceOrSubclass(
                             evaluator,
                             type,
-                            isInstanceInfo.classTypeList!,
+                            classTypes,
                             isInstanceInfo.isInstanceCheck!,
                             /* isTypeIsCheck */ false,
                             isPositiveTest,
@@ -594,6 +597,31 @@ export function getTypeNarrowingCallback(
                         isIncomplete: isInstanceInfo.isIncomplete,
                     };
                 };
+                const filter = classTypes[0];
+                if (
+                    !isForwardedCondition &&
+                    !isInstanceInfo.isIncomplete &&
+                    isInstanceInfo.isInstanceCheck &&
+                    classTypes.length === 1 &&
+                    isInstantiableClass(filter) &&
+                    !filter.priv.includeSubclasses &&
+                    !ClassType.isProtocolClass(filter) &&
+                    !ClassType.isTypedDictClass(filter) &&
+                    reference.nodeType === ParseNodeType.Name &&
+                    nodeInfo.getFileInfo(testExpression).diagnosticRuleSet.enableExperimentalFeatures &&
+                    testExpression.d.args.every(
+                        (arg) =>
+                            arg.d.argCategory === ArgCategory.Simple &&
+                            !arg.d.name &&
+                            arg.d.valueExpr.nodeType === ParseNodeType.Name
+                    )
+                ) {
+                    const metaclass = filter.shared.effectiveMetaclass;
+                    if (metaclass && isInstantiableClass(metaclass) && ClassType.isBuiltIn(metaclass, 'type')) {
+                        callback.nominalInstanceClass = filter;
+                    }
+                }
+                return callback;
             }
 
             return (type: Type) => {

@@ -797,6 +797,17 @@ export function getCodeFlowEngine(
                                     let isIncomplete = flowTypeResult.isIncomplete;
 
                                     if (flowType) {
+                                        const positiveClass = typeNarrowingCallback.nominalInstanceClass;
+                                        if (
+                                            positiveClass &&
+                                            !isIncomplete &&
+                                            isUnion(flowType) &&
+                                            conditionalFlowNode.flags === FlowFlags.TrueCondition
+                                        ) {
+                                            flowType =
+                                                getTypeFromNominalInstanceJoin(conditionalFlowNode, positiveClass) ??
+                                                flowType;
+                                        }
                                         const flowTypeResult = applyTypeNarrowingCallback(
                                             typeNarrowingCallback,
                                             flowType
@@ -1036,6 +1047,74 @@ export function getCodeFlowEngine(
                     // We shouldn't get here.
                     fail('Unexpected flow node flags');
                 }
+            }
+
+            // Experiment: discard one directly contradicted arm before applying the outer guard.
+            function getTypeFromNominalInstanceJoin(
+                condition: FlowCondition,
+                positiveClass: ClassType
+            ): Type | undefined {
+                if (reference?.nodeType !== ParseNodeType.Name || condition.antecedent.flags !== FlowFlags.Call) {
+                    return undefined;
+                }
+
+                const call = condition.antecedent as FlowCall;
+                if (call.node !== condition.expression || call.antecedent.flags !== FlowFlags.BranchLabel) {
+                    return undefined;
+                }
+
+                let { antecedents } = call.antecedent as FlowBranchLabel;
+                if (antecedents.length !== 2) {
+                    return undefined;
+                }
+
+                // An if without an else can attach never gates to the same inner join.
+                // The normal flow walk already skips gates for the name being narrowed.
+                if (
+                    antecedents.every(
+                        (arm) =>
+                            !!(arm.flags & (FlowFlags.TrueNeverCondition | FlowFlags.FalseNeverCondition)) &&
+                            (arm as FlowCondition).reference?.d.value === reference.d.value
+                    )
+                ) {
+                    const first = (antecedents[0] as FlowCondition).antecedent;
+                    if (
+                        first !== (antecedents[1] as FlowCondition).antecedent ||
+                        first.flags !== FlowFlags.BranchLabel
+                    ) {
+                        return undefined;
+                    }
+                    antecedents = (first as FlowBranchLabel).antecedents;
+                    if (antecedents.length !== 2) {
+                        return undefined;
+                    }
+                }
+
+                for (let index = 0; index < antecedents.length; index++) {
+                    const arm = antecedents[index];
+                    if (arm.flags !== FlowFlags.FalseCondition) {
+                        continue;
+                    }
+
+                    const excludedClass = getTypeNarrowingCallback(
+                        evaluator,
+                        reference,
+                        (arm as FlowCondition).expression,
+                        /* isPositiveTest */ false,
+                        nodeInfo
+                    )?.nominalInstanceClass;
+                    if (
+                        excludedClass &&
+                        positiveClass.shared.mro.some(
+                            (base) => isInstantiableClass(base) && ClassType.isSameGenericClass(base, excludedClass)
+                        )
+                    ) {
+                        const remaining = getTypeFromFlowNode(antecedents[1 - index]);
+                        return !remaining.isIncomplete ? remaining.type : undefined;
+                    }
+                }
+
+                return undefined;
             }
 
             function getTypeFromBranchFlowNode(branchNode: FlowLabel): FlowNodeTypeResult {

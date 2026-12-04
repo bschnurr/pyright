@@ -657,6 +657,29 @@ test('TypeNarrowingIsinstance23', () => {
     );
 });
 
+test.each([false, true])('TypeNarrowingIsinstanceJoin (experimental=%s)', (experimental) => {
+    const configOptions = new ConfigOptions(Uri.empty());
+    configOptions.diagnosticRuleSet.enableExperimentalFeatures = experimental;
+    const analysisResults = TestUtils.typeAnalyzeSampleFiles(['isinstanceJoin1.py'], configOptions);
+
+    TestUtils.validateResults(analysisResults, experimental ? 4 : 5);
+    assert.deepStrictEqual(
+        analysisResults[0].errors
+            .slice()
+            .sort((a, b) => a.range.start.line - b.range.start.line)
+            .map((diagnostic) => [diagnostic.range.start.line + 1, diagnostic.getRule()]),
+        (experimental ? [33, 43, 63, 72] : [23, 33, 43, 63, 72]).map((line) => [
+            line,
+            DiagnosticRule.reportAttributeAccessIssue,
+        ])
+    );
+    const narrowedType = experimental ? '<subclass of <subclass of Remote and Cached> and S3>' : 'S3';
+    assert.strictEqual(
+        analysisResults[0].infos.find((diagnostic) => diagnostic.range.start.line === 21)?.message,
+        `Type of "asset" is "${narrowedType}"`
+    );
+});
+
 test('TypeNarrowingTupleLength1', () => {
     const analysisResults = TestUtils.typeAnalyzeSampleFiles(['typeNarrowingTupleLength1.py']);
 

@@ -69,6 +69,9 @@ fixed object and closure creation work, not a new subtype traversal. Its impact
 requires measurement; passing CI benchmarks does not establish negligible overhead
 or equivalent warm-editor behavior.
 
+For an example of guard matching and flow evaluation working together, see the
+[design for the `isinstance` branch-join experiment](isinstance-join-narrowing-design.md).
+
 ## Initialization and re-entry contracts
 
 Topic factories must be inert during construction: capture dependency functions
