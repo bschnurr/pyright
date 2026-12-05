@@ -65,4 +65,6 @@ node dist/bench.js > benchmark.json
 node dist/bench.js > benchmark-rerun.json
 ```
 
+When running with the repository's TypeScript 6, add `--ignoreConfig` after `tsc`; TypeScript 5.8 does not need this flag.
+
 In the repository workspace, use documented Node 24 / pinned pnpm 11.21.0 and `pnpm exec tsc` from root with these same source paths. Keep separate worktrees. Native build/Jest unrun. Existing CX-002–005 drafts remain untouched.
