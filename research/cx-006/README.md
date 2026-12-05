@@ -54,6 +54,8 @@ node dist/bench.js
 node dist/lazy-bench.js
 ```
 
+With the repository's TypeScript 6 (`pnpm exec tsc` from the repo root), add `--ignoreConfig`; otherwise tsc reports TS5112 because the repository root `tsconfig.json` is present. Do not commit `dist`.
+
 No native checkout/build attempted in this phase. No CI or native speedup claims. Existing CX-002–005 drafts are unchanged.
 
 Raw timing JSON remains in the original research archive; reproduce with the commands above. This is AI-assisted research, not an upstream contribution.
