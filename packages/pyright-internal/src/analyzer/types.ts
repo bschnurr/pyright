@@ -4255,6 +4255,19 @@ export function combineTypes(subtypes: Type[], options?: CombineTypesOptions): T
     return retainInferredTupleLiterals(_combineTypes(subtypes, options), baseType);
 }
 
+// Experimental opt-in, scoped to synchronous tests or research callers.
+let useNominalUnionIndex = false;
+
+export function withNominalUnionIndex<T>(callback: () => T): T {
+    const previous = useNominalUnionIndex;
+    useNominalUnionIndex = true;
+    try {
+        return callback();
+    } finally {
+        useNominalUnionIndex = previous;
+    }
+}
+
 function _combineTypes(subtypes: Type[], options?: CombineTypesOptions): Type {
     let neverTypes: NeverType[];
 
@@ -4343,16 +4356,51 @@ function _combineTypes(subtypes: Type[], options?: CombineTypesOptions): Type {
         newUnionType.priv.typeAliasSources = typeAliasSources;
     }
 
+    // The existing insertion loop skips pairs of distinct non-builtin nominal
+    // names. For a restricted homogeneous input, index exactly those positions.
+    // Exclude merge rules that require additional proof of bucket stability.
+    const nominalIndex =
+        useNominalUnionIndex &&
+        expandedTypes.length >= 64 &&
+        expandedTypes.every(
+            (type) =>
+                isClass(type) &&
+                !ClassType.isBuiltIn(type) &&
+                !ClassType.isTypedDictClass(type) &&
+                !ClassType.isPseudoGenericClass(type) &&
+                type.priv.literalValue === undefined &&
+                !type.priv.isEmptyContainer &&
+                !type.props?.inferredTupleLiteral
+        )
+            ? new Map<string, number[]>()
+            : undefined;
+
     let hitMaxSubtypeCount = false;
 
     expandedTypes.forEach((subtype, index) => {
+        const oldLength = newUnionType.priv.subtypes.length;
+        const name = nominalIndex && isClass(subtype) ? subtype.shared.fullName : undefined;
         if (index === 0) {
             UnionType.addType(newUnionType, subtype as UnionableType);
         } else {
             if (options?.maxSubtypeCount === undefined || newUnionType.priv.subtypes.length < options.maxSubtypeCount) {
-                _addTypeIfUnique(newUnionType, subtype as UnionableType, !options?.skipElideRedundantLiterals);
+                _addTypeIfUnique(
+                    newUnionType,
+                    subtype as UnionableType,
+                    !options?.skipElideRedundantLiterals,
+                    name !== undefined ? nominalIndex!.get(name) ?? [] : undefined
+                );
             } else {
                 hitMaxSubtypeCount = true;
+            }
+        }
+
+        if (nominalIndex && name !== undefined && newUnionType.priv.subtypes.length > oldLength) {
+            const positions = nominalIndex.get(name);
+            if (positions) {
+                positions.push(oldLength);
+            } else {
+                nominalIndex.set(name, [oldLength]);
             }
         }
     });
@@ -4393,7 +4441,12 @@ export function isSameWithoutLiteralValue(destType: Type, srcType: Type): boolea
     return false;
 }
 
-function _addTypeIfUnique(unionType: UnionType, typeToAdd: UnionableType, elideRedundantLiterals: boolean) {
+function _addTypeIfUnique(
+    unionType: UnionType,
+    typeToAdd: UnionableType,
+    elideRedundantLiterals: boolean,
+    candidateIndices?: readonly number[]
+) {
     // Handle the addition of a string literal in a special manner to
     // avoid n^2 behavior in unions that contain hundreds of string
     // literal types. Skip this for constrained types.
@@ -4439,7 +4492,9 @@ function _addTypeIfUnique(unionType: UnionType, typeToAdd: UnionableType, elideR
 
     const isPseudoGeneric = isClass(typeToAdd) && ClassType.isPseudoGenericClass(typeToAdd);
 
-    for (let i = 0; i < unionType.priv.subtypes.length; i++) {
+    const candidateCount = candidateIndices?.length ?? unionType.priv.subtypes.length;
+    for (let candidate = 0; candidate < candidateCount; candidate++) {
+        const i = candidateIndices ? candidateIndices[candidate] : candidate;
         const type = unionType.priv.subtypes[i];
 
         // Distinct nominal classes cannot merge. Built-ins can match through aliases when combining bool literals.
