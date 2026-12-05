@@ -85,4 +85,6 @@ node dist/bench-holdout.js > benchmark-holdout.json
 node dist/bench-holdout.js > benchmark-holdout-rerun.json
 ```
 
+When running with the repository's TypeScript 6, add `--ignoreConfig` after `tsc`; TypeScript 5.8 does not need this flag.
+
 This branch includes the adaptive policies, correctness suite and adversarial holdout benchmark. Earlier benchmark harnesses and raw timing JSON remain in the original archive. AI-assisted research; no native evaluator activation.
