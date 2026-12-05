@@ -80,6 +80,7 @@ node dist/test.js
 node dist/bench.js > benchmark.json
 node dist/bench.js > benchmark-rerun.json
 ```
+When running with the repository's TypeScript 6, add `--ignoreConfig` after `tsc`; TypeScript 5.8 does not need this flag.
 No pnpm dependencies for this standalone experiment. For actual Pyright, use its documented Node 24 and pinned pnpm setup in the previous PR handoff. Native test execution remains outstanding. Existing CX-002–005 drafts are unchanged.
 
 AI-assisted research handoff. Raw benchmark JSON remains in the original archive; reproduce with the included harness.
