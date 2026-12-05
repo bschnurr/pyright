@@ -11,6 +11,7 @@ export class Engine {
     private readonly cache = new Map<number,Entry>();
     private readonly reverse = new Map<number,Set<number>>();
     private readonly pending = new Set<number>();
+    private readonly emptyDeps = new Map<number,number>();
     private revision = 0;
     private clock = 0;
     constructor(readonly mode:Mode, inputs:ReadonlyMap<number,number>, rules:ReadonlyMap<number,Rule>) {
@@ -63,9 +64,11 @@ export class Engine {
                 }
                 if(unchanged){old.checked=this.revision;old.dirty=false;this.stats.hits++;return old;}
             }
-            const deps=new Map<number,number>();
+            const deps=this.mode==='flush'?this.emptyDeps:new Map<number,number>();
             this.stats.computes++;
-            const value=rule(dep=>{const e=this.ensure(dep);deps.set(dep,e.version);return e.value;});
+            const value=this.mode==='flush'
+                ? rule(dep=>this.ensure(dep).value)
+                : rule(dep=>{const e=this.ensure(dep);deps.set(dep,e.version);return e.value;});
             // Publish only successful evaluations. Version is semantic output,
             // not the count of executions. Update dynamic edges even if output
             // is equal: a different dependency set can govern future edits.
