@@ -7,12 +7,14 @@
 import assert from 'assert';
 
 import {
+    AnyType,
     ClassType,
     ClassTypeFlags,
     combineTypes,
     isTypeSame,
     isUnion,
     Type,
+    UnknownType,
     withNominalUnionIndex,
 } from '../analyzer/types';
 import { Uri } from '../common/uri/uri';
@@ -24,14 +26,16 @@ function nominal(name: string, id: number, flags = ClassTypeFlags.None) {
     );
 }
 
-function compare(input: Type[], maxSubtypeCount?: number) {
+function compare(input: Type[], maxSubtypeCount?: number, checkIdentity = true) {
     const options = { maxSubtypeCount };
     const baseline = combineTypes([...input], options);
     const indexed = withNominalUnionIndex(() => combineTypes([...input], options));
     assert(isTypeSame(baseline, indexed, { honorTypeForm: true }));
     if (isUnion(baseline) && isUnion(indexed)) {
         assert.deepStrictEqual(indexed.priv.subtypes, baseline.priv.subtypes);
-        baseline.priv.subtypes.forEach((type, i) => assert.strictEqual(indexed.priv.subtypes[i], type));
+        if (checkIdentity) {
+            baseline.priv.subtypes.forEach((type, i) => assert.strictEqual(indexed.priv.subtypes[i], type));
+        }
     }
 }
 
@@ -62,6 +66,76 @@ test('NominalUnionIndexNestedScopesAndException', () => {
         })
     );
     compare(classes);
+});
+
+test('NominalUnionIndexHeterogeneousUnions', () => {
+    const classes = Array.from({ length: 128 }, (_, i) => nominal('C' + i, i));
+    const noneCls = ClassType.cloneAsInstance(
+        ClassType.createInstantiable(
+            'NoneType',
+            'builtins.NoneType',
+            'builtins',
+            Uri.empty(),
+            ClassTypeFlags.BuiltIn,
+            1000,
+            undefined,
+            undefined
+        )
+    );
+    const boolCls = ClassType.cloneAsInstance(
+        ClassType.createInstantiable(
+            'bool',
+            'builtins.bool',
+            'builtins',
+            Uri.empty(),
+            ClassTypeFlags.BuiltIn,
+            1001,
+            undefined,
+            undefined
+        )
+    );
+    const strCls = ClassType.cloneAsInstance(
+        ClassType.createInstantiable(
+            'str',
+            'builtins.str',
+            'builtins',
+            Uri.empty(),
+            ClassTypeFlags.BuiltIn,
+            1002,
+            undefined,
+            undefined
+        )
+    );
+    const sameNameNonBuiltIn = ClassType.cloneAsInstance(
+        ClassType.createInstantiable(
+            'str',
+            'builtins.str',
+            'builtins',
+            Uri.empty(),
+            ClassTypeFlags.None,
+            1003,
+            undefined,
+            undefined
+        )
+    );
+
+    compare([...classes, noneCls, noneCls]);
+    compare(
+        [
+            ...classes,
+            ClassType.cloneWithLiteral(boolCls, true),
+            ClassType.cloneWithLiteral(boolCls, false),
+            strCls,
+            ClassType.cloneWithLiteral(strCls, 'redundant'),
+            AnyType.create(),
+            UnknownType.create(),
+            AnyType.create(),
+        ],
+        undefined,
+        false
+    );
+    compare([...classes, sameNameNonBuiltIn, strCls]);
+    compare([...classes, strCls, sameNameNonBuiltIn]);
 });
 
 test('NominalUnionIndexNativeDiagnosticParity', () => {
